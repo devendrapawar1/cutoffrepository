@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Filterable Data Grid</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+            color: #1f2937;
+        }
+        .container {
+            max-width: 96rem;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        .table-container {
+            overflow-x: auto;
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            background-color: #ffffff;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        thead th,
+        tbody td {
+            padding: 1rem 1.5rem;
+            text-align: left;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        thead th {
+            background-color: #e5e7eb;
+            font-weight: 600;
+            color: #1f2937;
+        }
+        tbody tr:last-child td {
+            border-bottom: none;
+        }
+        tbody tr:hover {
+            background-color: #f9fafb;
+        }
+        .filter-input {
+            padding: 0.5rem 1rem;
+            border-radius: 0.375rem;
+            border: 1px solid #d1d5db;
+            width: 100%;
+        }
+        
+    </style>
+</head>
+<body class="bg-gray-100">
+
+    <!-- Main Container -->
+    <div class="container py-8">
+        <div class="mb-8 text-center">
+            <h1 class="text-4xl font-extrabold text-gray-800 mb-2">Filterable Data Grid</h1>
+            <p class="text-lg text-gray-600">Dynamic data from a Google Sheet with real-time filtering</p>
+        </div>
+
+        <!-- Filters Section -->
+        <div id="filter-container" class="bg-white rounded-lg shadow-md p-6 mb-8">
+            <h2 class="text-2xl font-bold text-gray-700 mb-4">Filters</h2>
+            <div id="filter-fields" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                <!-- Filter inputs will be added here by JavaScript -->
+                <div class="col-span-1">
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Search All</label>
+                    <input type="text" id="global-search" class="filter-input" placeholder="Type to search all columns...">
+                </div>
+            </div>
+        </div>
+
+        <!-- Data Table Section -->
+        <div class="table-container">
+            <table id="data-table" class="bg-white">
+                <thead id="table-head">
+                    <!-- Table headers will be added here by JavaScript -->
+                </thead>
+                <tbody id="table-body">
+                    <!-- Table rows will be added here by JavaScript -->
+                    <tr>
+                        <td colspan="4" class="text-center py-8">
+                            <svg class="animate-spin h-8 w-8 text-gray-400 mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <p class="mt-2 text-gray-500">Loading data...</p>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // NOTE: Replace this URL with your own Google Sheet's published URL.
+            // Instructions for getting this URL are in the README.md file.
+            // The URL format should be like: https://docs.google.com/spreadsheets/d/.../pub?output=csv
+            const SHEET_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vR4-Ej01AN281MnqDFnHrfnhqvt5C4GAi24c1FpXnTmt6ijSmtm9rJrEGMi8xJkVEpwVhSf0aLQYDpE/pub?gid=577350593&single=true&output=csv';
+            
+            let originalData = [];
+            let headers = [];
+
+            const tableBody = document.getElementById('table-body');
+            const tableHead = document.getElementById('table-head');
+            const filterFieldsContainer = document.getElementById('filter-fields');
+
+            const fetchData = async () => {
+                try {
+                    const response = await fetch(SHEET_URL);
+                    const csvText = await response.text();
+                    
+                    if (!csvText || csvText.length < 50) {
+                        renderError("The fetched data is too small or empty. Please check your Google Sheet's URL and 'Publish to web' settings.");
+                        return;
+                    }
+
+                    // Parse CSV data
+                    const rows = csvText.split('\n').map(row => row.split(',').map(cell => cell.trim().replace(/"/g, '')));
+                    
+                    // Extract headers from the first row
+                    headers = rows[0];
+                    // Slice the rest of the rows to get the data
+                    originalData = rows.slice(1).filter(row => row.some(cell => cell.length > 0)).map(row => {
+                        const rowData = {};
+                        headers.forEach((header, index) => {
+                            rowData[header] = row[index] || '';
+                        });
+                        return rowData;
+                    });
+                    
+                    renderTableHeaders(headers);
+                    createFilterInputs(headers);
+                    renderTable(originalData);
+
+                } catch (error) {
+                    console.error("Failed to fetch or parse data:", error);
+                    renderError("Failed to load data. Please check the console for more details. Make sure your sheet is published with `output=csv`.");
+                }
+            };
+
+            const renderTableHeaders = (headers) => {
+                tableHead.innerHTML = `
+                    <tr>
+                        ${headers.map(header => `<th class="px-6 py-3">${header}</th>`).join('')}
+                    </tr>
+                `;
+            };
+
+            const createFilterInputs = (headers) => {
+                // Clear existing filters
+                const existingFilters = document.querySelectorAll('.individual-filter-container');
+                existingFilters.forEach(el => el.remove());
+                
+                // Add individual filter inputs for each column
+                headers.forEach(header => {
+                    const filterDiv = document.createElement('div');
+                    filterDiv.className = "col-span-1 individual-filter-container";
+                    filterDiv.innerHTML = `
+                        <label class="block text-sm font-medium text-gray-700 mb-1">${header}</label>
+                        <input type="text" data-column="${header}" class="filter-input individual-filter" placeholder="Filter by ${header.toLowerCase()}...">
+                    `;
+                    filterFieldsContainer.appendChild(filterDiv);
+                });
+
+                // Add event listeners for filtering
+                document.querySelectorAll('.individual-filter, #global-search').forEach(input => {
+                    input.addEventListener('input', applyFilters);
+                });
+            };
+
+            const applyFilters = () => {
+                let filteredData = [...originalData];
+                
+                // Global search filter
+                const globalSearchTerm = document.getElementById('global-search').value.toLowerCase();
+                if (globalSearchTerm) {
+                    filteredData = filteredData.filter(row => {
+                        return Object.values(row).some(value => 
+                            String(value).toLowerCase().includes(globalSearchTerm)
+                        );
+                    });
+                }
+                
+                // Individual column filters
+                const individualFilters = document.querySelectorAll('.individual-filter');
+                individualFilters.forEach(input => {
+                    const column = input.dataset.column;
+                    const searchTerm = input.value.toLowerCase();
+                    if (searchTerm) {
+                        filteredData = filteredData.filter(row => 
+                            String(row[column]).toLowerCase().includes(searchTerm)
+                        );
+                    }
+                });
+
+                renderTable(filteredData);
+            };
+
+            const renderTable = (data) => {
+                tableBody.innerHTML = '';
+                if (data.length === 0) {
+                    tableBody.innerHTML = `<tr><td colspan="${headers.length}" class="text-center py-8 text-gray-500">No results found.</td></tr>`;
+                    return;
+                }
+
+                data.forEach(rowData => {
+                    const row = document.createElement('tr');
+                    headers.forEach(header => {
+                        const cell = document.createElement('td');
+                        cell.textContent = rowData[header] || '';
+                        row.appendChild(cell);
+                    });
+                    tableBody.appendChild(row);
+                });
+            };
+
+            const renderError = (message) => {
+                tableBody.innerHTML = `
+                    <tr>
+                        <td colspan="${headers.length}" class="text-center py-8 text-red-500 font-medium">
+                            ${message}
+                        </td>
+                    </tr>
+                `;
+            };
+
+            fetchData();
+        });
+    </script>
+</body>
+</html>
